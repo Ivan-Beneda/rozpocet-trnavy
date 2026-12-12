@@ -1,0 +1,128 @@
+import { groups, dimensions, metrics, flows, scopes, municipal2025 } from './labels.js';
+const dimension = { function: 3, economic: 4, programme: 5 };
+const amount = { approved: 6, adjusted: 7, actual: 8 };
+const sum = (list, idx) => list.reduce((n, r) => n + r[idx], 0);
+const choose = (map, val, fb) => (Object.hasOwn(map, val) ? val : fb);
+export const pct = (n, total) => (total > 0 ? (100 * n) / total : null);
+export function dataset(d) {
+  if (
+    !d ||
+    !/^20\d\d-\d\d-\d\d$/.test(d.asOf) ||
+    !Array.isArray(d.rows) ||
+    !d.rows.length ||
+    !Number.isSafeInteger(d.records)
+  )
+    throw Error('bad snapshot');
+  const years = [...new Set(d.rows.map((r) => r[0]))].sort((a, b) => a - b);
+  const current = Number(d.asOf.slice(0, 4));
+  if (
+    years.length < 2 ||
+    years.some((y, i) => !Number.isSafeInteger(y) || y !== i + years[0]) ||
+    !years.includes(current)
+  )
+    throw Error('bad years');
+  for (const r of d.rows) {
+    if (
+      r.length !== 10 ||
+      !Object.hasOwn(flows, r[1]) ||
+      !['B', 'K', 'F'].includes(r[2]) ||
+      !(r[1] === 'P' ? r[3] === '' : Object.hasOwn(groups.function, r[3])) ||
+      !Object.hasOwn(groups.economic, r[4]) ||
+      !Object.hasOwn(groups.programme, r[5]) ||
+      !r.slice(6).every(Number.isSafeInteger) ||
+      r[9] < 1
+    )
+      throw Error('bad grouping');
+  }
+  if (sum(d.rows, 9) !== d.records) throw Error('count changed');
+  return { ...d, years, current };
+}
+export function normalize(data, raw) {
+  const yr = Number(raw.year);
+  const year = data.years.includes(yr) ? yr : data.current - 1;
+  const flow = choose(flows, raw.flow, 'V');
+  const scope = choose(scopes, raw.scope, 'BK');
+  const metric =
+    year > data.current && raw.metric === 'actual'
+      ? 'adjusted'
+      : choose(metrics, raw.metric, year > data.current ? 'adjusted' : 'actual');
+  const group = flow === 'P' ? 'economic' : choose(dimensions, raw.group, 'function');
+  const compare = Number(raw.compare);
+  const base =
+    data.years.includes(compare) &&
+    compare !== year &&
+    (metric !== 'actual' || compare <= data.current)
+      ? compare
+      : year === data.years[0]
+        ? year + 1
+        : year - 1;
+  const focus =
+    typeof raw.focus === 'string' &&
+    Object.hasOwn(groups[group], raw.focus) &&
+    data.rows.some(
+      (r) => r[1] === flow && scope.includes(r[2]) && r[dimension[group]] === raw.focus
+    )
+      ? raw.focus
+      : '';
+  return { year, flow, scope, metric, group, compare: base, focus };
+}
+export function records(data, s, focus = s.focus) {
+  return data.rows.filter(
+    (r) => r[1] === s.flow && s.scope.includes(r[2]) && (!focus || r[dimension[s.group]] === focus)
+  );
+}
+export function series(data, s) {
+  const all = records(data, s);
+  return data.years.map((year) => {
+    const rows = all.filter((r) => r[0] === year);
+    const approved = sum(rows, 6),
+      adjusted = sum(rows, 7);
+    const actual = year > data.current ? null : sum(rows, 8);
+    const values = { approved, adjusted, actual };
+    return {
+      year,
+      ...values,
+      value: values[s.metric],
+      count: sum(rows, 9),
+      partial: data.current === year,
+      future: year > data.current,
+      missing: !rows.length,
+    };
+  });
+}
+export function breakdown(data, s, mode = s.group) {
+  const list = records(data, s),
+    key = dimension[mode],
+    idx = amount[s.metric];
+  const now = list.filter((r) => r[0] === s.year),
+    ref = list.filter((r) => r[0] === s.compare);
+  const all = sum(now, idx);
+  return Array.from(new Set([...now, ...ref].map((r) => r[key])))
+    .map((code) => {
+      const a = now.filter((r) => r[key] === code),
+        b = ref.filter((r) => r[key] === code);
+      const value = sum(a, idx),
+        prev = sum(b, idx);
+      return {
+        code,
+        value,
+        prev,
+        diff: value - prev,
+        share: pct(value, all),
+        count: sum(a, 9),
+        former: sum(b, 9),
+      };
+    })
+    .sort(
+      (a, b) => b.value - a.value || b.prev - a.prev || String(a.code).localeCompare(String(b.code))
+    );
+}
+export function reconcile(data) {
+  return municipal2025.map(([flow, scope, city, other]) => {
+    const listed = sum(
+      data.rows.filter((r) => r[0] === 2025 && r[1] === flow && r[2] === scope),
+      8
+    );
+    return { flow, scope, listed, city, other, difference: listed - city };
+  });
+}

@@ -1,0 +1,45 @@
+# Rozpočet Trnavy
+
+A Slovak and English explorer for the City of Trnava's programme budget. Compare operating and capital flows, inspect economic subgroups and follow a single programme over time. Python prepares an aggregate small enough to run entirely in the browser.
+
+[Open the demo](https://ivan-beneda.vezen.chatgpt.site/?p=rozpocet-trnavy&lang=en) · [Slovenská verzia](https://ivan-beneda.vezen.chatgpt.site/?p=rozpocet-trnavy) · [Portfolio source](https://github.com/Ivan-Beneda/portfolio)
+
+![An interactive explorer for Trnava open budget data with reproducible Python aggregation](docs/preview.webp)
+
+## Try it
+
+Choose a year, change the baseline and select a category. The chart follows that category across all 20 years. Export the trend beside the chart, or export the filtered categories beside the table. The share action saves the analytical selection in a URL. The print layout fits the default 2025 view on A4 landscape.
+
+## How it works
+
+[aggregate.py](aggregate.py) converts euro values to integer cents via Decimal. It rejects duplicate source identifiers, changed organisation scope, unrecognised classifications and fractional cents. A programme number may change meaning, so an explicit set of source labels controls the programme grouping. Two spelling variants are corrected. Short labels and translations live in [labels.js](web/labels.js).
+
+The input contains 84,152 rows. [The static aggregate](web/budget.json) contains 2,860 groups. In order, each tuple carries fiscal year, direction (P or V), budget type (B, K or F), two-digit functional division, economic subgroup, programme key, approved cents, adjusted cents, recorded cents and source count. No item or action names or original identifiers appear in the web data.
+
+[model.js](web/model.js) sums integer cents. The default omits financial transactions. Missing categories display a dash. Years beyond the snapshot have no observed totals, and the snapshot year is partial. Inflation is not adjusted for.
+
+## Sources and reconciliation
+
+[Mesto Trnava · Programový rozpočet](https://opendata.trnava.sk/sk/dataset/programovy-rozpocet), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Daily JSON endpoint](https://egov.trnava.sk/Default.aspx?NavigationState=778:0::plac1889:_144156_5_8). Retrieved 12 December 2026. Data is grouped, relabelled and translated. Original input SHA-256 `6dc356b4a68a793167894e77b76a002a96755c9b191830a56d9652f4f487cc74`.
+
+[Municipal report, page 35](https://www.trnava.sk/content/files/transparentnost/zaverecnyucet2025_hodnotiaca%20sprava2025.pdf#page=35), checked 12 December 2026. The in-app check keeps city figures separate from budget organisations. The feed agrees to the cent for 2025 operating revenue, capital revenue and capital expenditure. Recorded operating expenditure differs. The feed adds up to €51,791,475.00 and the report gives €51,839,942.07 for the city alone. The €48,467.07 difference has an undetermined cause. Neither figure is overwritten.
+
+## Run locally
+
+Use Python 3.11+ and Node.js 24+. No external packages or keys are required.
+
+```sh
+python -m unittest discover -s tests
+node --test tests/model.test.mjs
+python -m http.server 4183 --bind 127.0.0.1 --directory web
+```
+
+Open [Slovak](http://127.0.0.1:4183/) or [English](http://127.0.0.1:4183/?lang=en). The included data is ready to use.
+
+For a matching local copy of the original JSON, run `python aggregate.py --source /path/to/municipal.json --check`. The daily endpoint is mutable and the large source file is excluded. To inspect a newer export separately, use `python aggregate.py --download --as-of YYYY-MM-DD --output work/candidate.json` with its retrieval date. Review new category codes, source scope, known totals, year-specific comparison notes and tests before switching snapshots.
+
+## Scope
+
+This is an independent analysis of a single-organisation export. Treat the results as sums of entries in that file. They do not establish the municipality's consolidated balance. The city may revise its feed. Classifications can change, and comparing an incomplete year with a complete one needs care.
+
+Part of Ivan Beneda’s December 2026 portfolio, developed with AI assistance.
