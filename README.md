@@ -18,6 +18,10 @@ The input contains 84,152 rows. [The static aggregate](web/budget.json) contains
 
 [model.js](web/model.js) sums integer cents. The default omits financial transactions. Missing categories display a dash. Years beyond the snapshot have no observed totals, and the snapshot year is partial. Inflation is not adjusted for.
 
+## Reading the chart
+
+With a year bar focused, press Left or Right to inspect adjacent years. Home and End focus the first or last year with an available value. Press Enter to select it. On a phone, choose **Years** (**Roky**) under the chart to see the same data in a list with larger touch targets. The current filters remain active. Future years are disabled when looking at recorded rather than planned amounts. The CSV button exports the series.
+
 ## Sources and reconciliation
 
 [Mesto Trnava · Programový rozpočet](https://opendata.trnava.sk/sk/dataset/programovy-rozpocet), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Daily JSON endpoint](https://egov.trnava.sk/Default.aspx?NavigationState=778:0::plac1889:_144156_5_8). Retrieved 12 December 2026. Data is grouped, relabelled and translated. Original input SHA-256 `6dc356b4a68a793167894e77b76a002a96755c9b191830a56d9652f4f487cc74`.

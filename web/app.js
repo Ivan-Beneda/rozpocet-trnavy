@@ -167,7 +167,7 @@ function trend(points) {
    .join('')}
  </div>
  <div class="legend"><span><i></i>${state.year}</span><span class="previous"><i></i>${state.compare}</span>
- <output id="hover" aria-live="polite">${state.metric === 'actual' ? t('Šrafované · priebežný rok', 'Hatched · year to date') : t('Vyber stĺpec roka', 'Select a year')}</output>${btn('series', icon('down') + 'CSV', 'seriesCsv', 'aria-label="' + t('Exportovať vývoj v čase', 'Export time series') + '"')}</div></div>`;
+ <output id="hover" aria-live="polite">${state.metric === 'actual' ? t('Šrafované · priebežný rok', 'Hatched · year to date') : t('Vyber stĺpec roka', 'Select a year')}</output>${btn('amounts', t('Roky', 'Years'), 'seriesCsv openYears', 'aria-haspopup="dialog"')}${btn('series', icon('down') + 'CSV', 'seriesCsv', 'aria-label="' + t('CSV · Exportovať vývoj v čase', 'CSV · Export time series') + '"')}</div></div>`;
 }
 function overview() {
   const points = series(db, state);
@@ -291,6 +291,49 @@ function methodology() {
  <details><summary>SHA-256 · ${t('zdrojový súbor', 'input snapshot')}</summary><code>${db.sha256}</code></details>
  ${btn('audit', icon('doc') + t('Porovnať rok 2025', 'Check 2025'), 'alt')}`;
 }
+function amounts() {
+  const title = t('Sumy podľa rokov', 'Amounts by year');
+  const scope = [tr(flows[state.flow]), tr(metrics[state.metric]), tr(scopes[state.scope])];
+  if (state.focus) scope.push(label(state.group, state.focus));
+  const rows = series(db, state)
+    .slice()
+    .reverse()
+    .map((point) => {
+      const amount =
+        point.value === null
+          ? t('Bez skutočnosti', 'No actuals')
+          : point.missing
+            ? t('Bez položiek', 'No items')
+            : fmt(point.value);
+      const detail = caption(point.year);
+      const text =
+        '<b>' + point.year + '</b><small>' + detail + '</small><span>' + amount + '</span>';
+      return (
+        '<li>' +
+        btn(
+          'chooseYear:' + point.year,
+          text,
+          'amountYear',
+          'aria-pressed="' +
+            (point.year === state.year) +
+            '" ' +
+            (point.value === null ? 'disabled' : '')
+        ) +
+        '</li>'
+      );
+    })
+    .join('');
+  return (
+    '<h2 id="modalHeading">' +
+    title +
+    '</h2><p>' +
+    scope.join(' · ') +
+    '</p><ul class="amountList">' +
+    rows +
+    '</ul>'
+  );
+}
+
 function audit() {
   const data = reconcile(db);
   return `<h2 id="modalHeading">${t('Kontrola údajov za rok 2025', '2025 source comparison')}</h2>
@@ -470,6 +513,14 @@ document.addEventListener('click', async (e) => {
   if (!target || target.disabled) return;
   const [op, v] = target.dataset.do.split(':');
   switch (op) {
+    case 'amounts':
+      modal(amounts());
+      break;
+    case 'chooseYear':
+      target.closest('dialog').close();
+      update({ year: v });
+      $('.openYears')?.focus({ preventScroll: true });
+      break;
     case 'year':
       update({ year: v });
       break;
@@ -546,6 +597,24 @@ root.addEventListener('input', (e) => {
     pageSize = 100;
     drawRows();
   }
+});
+root.addEventListener('keydown', (e) => {
+  const bar = e.target.closest('.bar');
+  if (
+    !bar ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)
+  )
+    return;
+  const available = Array.from(root.querySelectorAll('.bar:enabled'));
+  const here = available.indexOf(bar);
+  const dest = { ArrowLeft: here - 1, ArrowRight: here + 1, Home: 0, End: available.length - 1 }[
+    e.key
+  ];
+  e.preventDefault();
+  available[dest]?.focus({ preventScroll: true });
 });
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;
