@@ -10,8 +10,8 @@ const spire = (x, y, k = 1) =>
   `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 100V32h-2v-3h3V17C6 15 8 8 8 2C8 8 10 15 15 17V29H18v3h-2v68M0 29h16M1 17h14M8 3V-4m-2 2h4M0 50h16M0 53h16M5 46V37q3-5 6 0v9zm3-10v9M4 23h8M8 21v5"/></g>`;
 export function skyline() {
   return `<svg viewBox="0 0 405 112" class="skyline" aria-hidden="true">
- <circle cx="306" cy="67" r="44" fill="#f3c573"/>
- <g stroke="currentColor" fill="#f8f6ed" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="306" cy="67" r="44" fill="#c6a171"/>
+ <g stroke="currentColor" fill="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
  <path d="M0 108h405M46 51h42m-23-4h39m109-19h18m-51-7q3-3 6 2 2-4 6-4m157 12q5-2 8 4 2-5 7-5" fill="none"/>
  <path d="M219 110V66l10-17h69l16 17v44M230 49l14 17h69m-69 0v44m-27-43h29m-19-2v-7m8 7v-7"/>${blocks(7, 251, 8, 72, 17)}
  ${spire(213, 17, 1.08)}${spire(236, 17, 1.08)}
@@ -21,9 +21,9 @@ export function skyline() {
  <circle cx="9" cy="60.8" r="5.5"/><path d="M9 57v4l3 2M4 44v-6h10v6m-5-6v6M7 80h4v11H7z"/>
  </g>${roof(89, 82)}${roof(154, 79, 5)}${roof(185, 91, 5)}
  ${roof(253, 93, 4)}${roof(307, 71)}${roof(351, 87, 5)}
- <path d="M36 108V90m-5 8C16 96 24 83 28 82q7-19 15 0c11 8 4 20-7 16m0-14v14m0-7 5-6m-5 8-6-4M328 108V88m-4 11c-8-1-12-10-5-15 0-12 15-12 16 0 9 5 4 16-5 15m-2-9v-6m0 11 6-6" fill="#f8f6ed"/>
+ <path d="M36 108V90m-5 8C16 96 24 83 28 82q7-19 15 0c11 8 4 20-7 16m0-14v14m0-7 5-6m-5 8-6-4M328 108V88m-4 11c-8-1-12-10-5-15 0-12 15-12 16 0 9 5 4 16-5 15m-2-9v-6m0 11 6-6" fill="#ffffff"/>
  </g>
- <path d="M0 108h405v5H0Z" fill="#f8f6ed"/><path d="M0 108h405" stroke="currentColor" stroke-width="1.4"/>
+ <path d="M0 108h405v5H0Z" fill="#ffffff"/><path d="M0 108h405" stroke="currentColor" stroke-width="1.4"/>
  </svg>`;
 }
 const icons = {

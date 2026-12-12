@@ -38,6 +38,12 @@ Open [Slovak](http://127.0.0.1:4183/) or [English](http://127.0.0.1:4183/?lang=e
 
 For a matching local copy of the original JSON, run `python aggregate.py --source /path/to/municipal.json --check`. The daily endpoint is mutable and the large source file is excluded. To inspect a newer export separately, use `python aggregate.py --download --as-of YYYY-MM-DD --output work/candidate.json` with its retrieval date. Review new category codes, source scope, known totals, year-specific comparison notes and tests before switching snapshots.
 
+## Design and type
+
+The palette and typography refer to the [City of Trnava design manual, pp. 14–19](https://www.trnava.sk/content/files/podstr/Dizajn_Manual_TT_2025.pdf#page=14), consulted on 12 December 2026. The interface uses royal blue and gold with original illustrations and navigation. This is an independent portfolio study with no municipal endorsement or official city mark.
+
+Self-hosted [Work Sans](https://fontsource.org/fonts/work-sans) ([SIL OFL](web/Work-Sans-OFL.txt)) and [Source Serif Pro](https://www.npmjs.com/package/@fontsource/source-serif-pro) ([SIL OFL](web/Source-Serif-Pro-OFL.txt)) in Latin and Latin Extended WOFF2 subsets from Fontsource 5.3.1.
+
 ## Scope
 
 This is an independent analysis of a single-organisation export. Treat the results as sums of entries in that file. They do not establish the municipality's consolidated balance. The city may revise its feed. Classifications can change, and comparing an incomplete year with a complete one needs care.
