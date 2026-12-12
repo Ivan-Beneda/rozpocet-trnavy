@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dataset, normalize, breakdown, series, records, reconcile, pct } from '../web/model.js';
+import { dataset, normalize, breakdown, compareChange, series, records, reconcile, pct } from '../web/model.js';
 import { groups, metrics, scopes } from '../web/labels.js';
 const db = dataset(JSON.parse(readFileSync(new URL('../web/budget.json', import.meta.url))));
 const options = (attrs) => normalize(db, attrs);
@@ -30,6 +30,10 @@ test('Historic totals reconcile for every scope, measure and grouping', () => {
             if (point.value === null) continue;
             const s = options({ ...base, year: point.year, compare: 0 });
             const rows = breakdown(db, s);
+            for (const row of rows) {
+              assert.equal(row.diff, row.count && row.former ? row.value - row.prev : null);
+              assert.equal(row.share, row.count ? pct(row.value, point.value) : null);
+            }
             assert.equal(
               rows.reduce((sum, r) => sum + r.value, 0),
               point.value
@@ -43,6 +47,29 @@ test('Historic totals reconcile for every scope, measure and grouping', () => {
             );
           }
         }
+});
+test('Change order leaves unsupported comparisons after real changes and a recorded zero', () => {
+  const s = options({ year: 2025, compare: 2009, group: 'programme' });
+  const rows = breakdown(db, s).sort(compareChange);
+  const old = rows.find((r) => r.code === 'none');
+  const recent = rows.find((r) => r.code === 'internal');
+  assert.equal(old.count, 0);
+  assert.equal(old.prev, 3_081_728_598);
+  assert.equal(old.share, null);
+  assert.equal(old.diff, null);
+  assert.equal(recent.former, 0);
+  assert.ok(recent.share > 0);
+  assert.equal(recent.diff, null);
+  assert.equal(rows[0].code, 'transport');
+  assert.equal(rows[0].diff, 1_249_288_894);
+  const revenue = options({ flow: 'P', year: 2015, compare: 2014 });
+  const zero = breakdown(db, revenue).find((r) => r.code === '340');
+  assert.ok(zero.count > 0 && zero.former > 0);
+  assert.equal(zero.value, 0);
+  assert.equal(zero.share, 0);
+  assert.equal(zero.diff, 0);
+  const order = [old, zero, { diff: -6 }, recent, { diff: 5 }].sort(compareChange);
+  assert.deepEqual(order.map((r) => r.diff), [-6, 5, 0, null, null]);
 });
 test('Separate scope filters are additive and all years retain their source counts', () => {
   const a = (s) => series(db, options({ scope: s, metric: 'adjusted' }));

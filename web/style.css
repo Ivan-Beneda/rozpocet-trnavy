@@ -571,6 +571,14 @@ table {
   line-height: 1.25;
   text-align: right;
 }
+#rows caption {
+  display: table-caption;
+  padding-bottom: 10px;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
 thead {
   border-top: 1.5px solid var(--ink);
 }
@@ -977,6 +985,9 @@ code {
   tr {
     display: block;
     width: 100%;
+  }
+  #rows caption {
+    display: block;
   }
   .line th {
     grid-column: 1/-1;

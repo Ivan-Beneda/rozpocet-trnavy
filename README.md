@@ -16,11 +16,11 @@ Choose a year, change the baseline and select a category. The chart follows that
 
 The input contains 84,152 rows. [The static aggregate](web/budget.json) contains 2,860 groups. In order, each tuple carries fiscal year, direction (P or V), budget type (B, K or F), two-digit functional division, economic subgroup, programme key, approved cents, adjusted cents, recorded cents and source count. No item or action names or original identifiers appear in the web data.
 
-[model.js](web/model.js) sums integer cents. The default omits financial transactions. Missing categories display a dash. Years beyond the snapshot have no observed totals, and the snapshot year is partial. Inflation is not adjusted for.
+[model.js](web/model.js) sums integer cents. The default omits financial transactions. Missing categories display a dash for the unavailable amount and its share. Change requires records for both years. Sorting by change ranks the largest absolute differences first, then lists categories without both years. Recorded zeros remain visible. CSV leaves unavailable amounts and differences blank. Years beyond the snapshot have no observed totals, and the snapshot year is partial. Inflation is not adjusted for.
 
 ## Reading the chart
 
-With a year bar focused, press Left or Right to inspect adjacent years. Home and End focus the first or last year with an available value. Press Enter to select it. On a phone, choose **Years** (**Roky**) under the chart to see the same data in a list with larger touch targets. The current filters remain active. Future years are disabled when looking at recorded rather than planned amounts. The CSV button exports the series.
+With a year bar focused, press Left or Right to inspect adjacent years, including years labelled **No items**. Home and End focus the first or last year with an available value. Press Enter to select it. On a phone, choose **Years** (**Roky**) under the chart to see the same data in a list with larger touch targets. The current filters remain active. Future years are disabled when looking at recorded rather than planned amounts. The CSV button exports the series.
 
 ## Sources and reconciliation
 
@@ -41,6 +41,17 @@ python -m http.server 4183 --bind 127.0.0.1 --directory web
 Open [Slovak](http://127.0.0.1:4183/) or [English](http://127.0.0.1:4183/?lang=en). The included data is ready to use.
 
 For a matching local copy of the original JSON, run `python aggregate.py --source /path/to/municipal.json --check`. The daily endpoint is mutable and the large source file is excluded. To inspect a newer export separately, use `python aggregate.py --download --as-of YYYY-MM-DD --output work/candidate.json` with its retrieval date. Review new category codes, source scope, known totals, year-specific comparison notes and tests before switching snapshots.
+
+### Optional browser checks
+
+The [Playwright checks](tests/browser.mjs) serve the bundled assets directly from disk and use installed Microsoft Edge. They cover the Slovak and English tables, CSV, A4 print, 288 px width and keyboard navigation. To run them separately, install the test package without saving it to the application dependencies.
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+node --test tests/browser.mjs
+```
+
+The regression cases added on 13 December 2026 use expenditure by programme for 2025 versus 2009, plus recorded zero amounts for revenue subgroup 340 in 2015 versus 2014. They use the existing 12 December snapshot.
 
 ## Design and type
 

@@ -1,4 +1,4 @@
-import { dataset, series, breakdown, normalize, pct, reconcile } from './model.js';
+import { dataset, series, breakdown, compareChange, normalize, pct, reconcile } from './model.js';
 import { flows, groups, scopes, metrics, dimensions, source, report, licence } from './labels.js';
 import { icon, skyline } from './art.js';
 const $ = (sel) => document.querySelector(sel);
@@ -225,7 +225,7 @@ function visible() {
     (d) =>
       !q || norm(label(group, d.code) + ' ' + (group === 'programme' ? '' : d.code)).includes(q)
   );
-  if (sort === 'diff') rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  if (sort === 'diff') rows.sort(compareChange);
   if (sort === 'title')
     rows.sort((a, b) => label(group, a.code).localeCompare(label(group, b.code), locale));
   return rows;
@@ -234,20 +234,26 @@ function drawRows() {
   const list = visible();
   const cut = list.length > pageSize;
   const group = state.group;
+  const note = list.some((item) => item.diff === null || item.share === null)
+    ? `<caption>${t('Pomlčka označuje chýbajúci údaj alebo neurčitý podiel. Zmenu uvádzame len pri údajoch za oba roky.', 'A dash marks an unavailable value or undefined share. Changes require entries for both years.')}</caption>`
+    : '';
   const row = (item, index) => {
     const active = item.code === state.focus;
     const subtitle = group === 'programme' ? '' : item.code;
+    const share = item.share === null
+      ? '—'
+      : `<div><i style="--fraction:${Math.max(0, Math.min(100, item.share))}%"></i><span>${rate(item.share)}</span></div>`;
     return `<tr class="line ${active ? 'active' : ''} ${index >= pageSize ? 'more' : ''}">
   <th scope="row">${btn('focus:' + item.code, '<span class="rowLabel">' + (subtitle ? '<small>' + subtitle + '</small>' : '') + label(group, item.code) + '</span>' + icon('arrow'), 'category', 'aria-expanded="' + active + '"')}</th>
   <td class="now" data-title="${state.year}">${item.count ? fmt(item.value) : '—'}</td>
-  <td class="share" data-title="${t('Podiel', 'Share')}"><div><i style="--fraction:${Math.max(0, Math.min(100, item.share || 0))}%"></i><span>${rate(item.share)}</span></div></td>
+  <td class="share" data-title="${t('Podiel', 'Share')}">${share}</td>
   <td data-title="${state.compare}">${item.former ? fmt(item.prev) : '—'}</td>
-  <td data-title="${t('Zmena', 'Change')}" class="delta">${item.count && item.former ? change(item.diff) : '—'}</td>
+  <td data-title="${t('Zmena', 'Change')}" class="delta">${change(item.diff)}</td>
   </tr>${active ? detailRow(item) : ''}`;
   };
   $('[data-do="csv"]').disabled = !list.length;
   $('#rows').innerHTML = list.length
-    ? `<table>
+    ? `<table>${note}
  <thead><tr><th scope="col">${tr(dimensions[group])}</th><th scope="col">${state.year} · €</th><th scope="col">${t('Podiel', 'Share')}</th><th scope="col">${state.compare} · €</th><th scope="col">${t('Zmena', 'Change')} · €</th></tr></thead>
  <tbody>${list.map(row).join('')}</tbody></table>
  ${cut ? btn('more', t('Zobraziť všetky kategórie', 'Show all categories') + ' (' + list.length + ')', 'showAll') : ''}`
@@ -286,7 +292,7 @@ function methodology() {
  <p>${t('Schválené sumy sú pôvodný rozpočet, upravené zohľadňujú zmeny počas roka. Skutočnosť uvádza stav čerpania alebo príjmov vo výstupe. Rozdiely počítame v eurocentoch. Percentuálna zmena používa ako základ porovnávací rok. Pri nulovom základe ju neuvádzame.', 'Approved figures are initial amounts. Revised figures include subsequent amendments. Actuals reflect spending or receipts recorded in the source. Amounts and differences use integer cents. Percentage change uses the comparison year as baseline and is omitted if that baseline is zero.')}</p>
  <p>${t('Sumy sú v bežných cenách. Predvolený súčet obsahuje bežný a kapitálový rozpočet. Finančné operácie sa dajú pridať osobitne. Roky za dátumom výstupu sú plány. Nula v budúcom čerpaní neznamená nulové výdavky.', 'Amounts are nominal. The default combines operating and capital budgets. Financial transactions are optional. Years beyond the snapshot are plans. A zero in a future actuals field is treated as unavailable.')}</p>
  <h3>${t('Členenie a úpravy', 'Grouping and transformations')}</h3>
- <p>${t('Oblasti používajú prvé dve číslice funkčnej klasifikácie. Ekonomické členenie používa trojmiestnu podskupinu. Názvy sú skrátené a preložené. Jeden program môže v rôznych rokoch zmeniť číslo alebo názov. Programy porovnávame podľa názvu s explicitnými opravami preklepov. Pomlčka v tabuľke označuje chýbajúcu kategóriu alebo neurčitý podiel.', 'Functions use the first two classification digits. Economic categories use the three-digit subgroup. Labels are shortened and translated. Programme numbers and names may change across years. Programme names are matched with explicit spelling corrections. A dash denotes an absent category or an undefined share.')}</p>
+ <p>${t('Oblasti používajú prvé dve číslice funkčnej klasifikácie. Ekonomické členenie používa trojmiestnu podskupinu. Názvy sú skrátené a preložené. Jeden program môže v rôznych rokoch zmeniť číslo alebo názov. Programy porovnávame podľa názvu s explicitnými opravami preklepov. Pomlčka v tabuľke označuje chýbajúci údaj alebo neurčitý podiel. Pri radení podľa zmeny sú najprv najväčšie rozdiely bez ohľadu na znamienko. Ak chýba údaj za jeden z rokov, kategória je na konci.', 'Functions use the first two classification digits. Economic categories use the three-digit subgroup. Labels are shortened and translated. Programme numbers and names may change across years. Programme names are matched with explicit spelling corrections. A dash marks an unavailable value or undefined share. Sorting by change puts the largest absolute differences first. Categories missing either year appear last.')}</p>
  <p><a href="https://github.com/Ivan-Beneda/rozpocet-trnavy/blob/main/aggregate.py" target="_blank" rel="noopener">${t('Spracovanie dát v Pythone', 'Python pipeline')}</a></p>
  <details><summary>SHA-256 · ${t('zdrojový súbor', 'input snapshot')}</summary><code>${db.sha256}</code></details>
  ${btn('audit', icon('doc') + t('Porovnať rok 2025', 'Check 2025'), 'alt')}`;
@@ -460,7 +466,7 @@ function download() {
     r.count ? asEuro(r.value) : '',
     state.compare,
     r.former ? asEuro(r.prev) : '',
-    r.count && r.former ? asEuro(r.diff) : '',
+    asEuro(r.diff),
     r.count,
     db.asOf,
     'Mesto Trnava · CC BY 4.0 · ' + source,
@@ -610,11 +616,15 @@ root.addEventListener('keydown', (e) => {
     return;
   const available = Array.from(root.querySelectorAll('.bar:enabled'));
   const here = available.indexOf(bar);
-  const dest = { ArrowLeft: here - 1, ArrowRight: here + 1, Home: 0, End: available.length - 1 }[
-    e.key
-  ];
+  const recorded = available.filter((node) => !node.classList.contains('empty'));
+  const dest = {
+    ArrowLeft: available[here - 1],
+    ArrowRight: available[here + 1],
+    Home: recorded[0],
+    End: recorded.at(-1),
+  }[e.key];
   e.preventDefault();
-  available[dest]?.focus({ preventScroll: true });
+  dest?.focus({ preventScroll: true });
 });
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;

@@ -90,6 +90,13 @@ export function series(data, s) {
     };
   });
 }
+// Missing years have no change. Keep those rows after every comparable
+// pair, including pairs with exactly zero change.
+export function compareChange(a, b) {
+  if (a.diff === null || b.diff === null) return Number(a.diff === null) - Number(b.diff === null);
+  return Math.abs(b.diff) - Math.abs(a.diff);
+}
+
 export function breakdown(data, s, mode = s.group) {
   const list = records(data, s),
     key = dimension[mode],
@@ -102,15 +109,17 @@ export function breakdown(data, s, mode = s.group) {
       const a = now.filter((r) => r[key] === code),
         b = ref.filter((r) => r[key] === code);
       const value = sum(a, idx),
-        prev = sum(b, idx);
+        prev = sum(b, idx),
+        count = sum(a, 9),
+        former = sum(b, 9);
       return {
         code,
         value,
         prev,
-        diff: value - prev,
-        share: pct(value, all),
-        count: sum(a, 9),
-        former: sum(b, 9),
+        diff: count && former ? value - prev : null,
+        share: count ? pct(value, all) : null,
+        count,
+        former,
       };
     })
     .sort(
