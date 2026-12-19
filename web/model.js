@@ -64,7 +64,9 @@ export function normalize(data, raw) {
     )
       ? raw.focus
       : '';
-  return { year, flow, scope, metric, group, compare: base, focus };
+  const opts = { year, flow, scope, metric, group, compare: base, focus };
+  if (raw.basis === 'plan' && metric === 'actual') opts.basis = 'plan';
+  return opts;
 }
 export function records(data, s, focus = s.focus) {
   return data.rows.filter(
@@ -126,6 +128,34 @@ export function breakdown(data, s, mode = s.group) {
       (a, b) => b.value - a.value || b.prev - a.prev || String(a.code).localeCompare(String(b.code))
     );
 }
+// Compare observations to the revised amount in the same year.
+// A recorded zero is valid, including when the ratio itself has no denominator.
+export function variance(point) {
+  if (point.missing || point.actual == null || point.adjusted == null) {
+    return { diff: null, completion: null };
+  }
+  return {
+    diff: point.actual - point.adjusted,
+    completion: pct(point.actual, point.adjusted),
+  };
+}
+export function execution(data, s, mode = s.group) {
+  if (s.year > data.current) return [];
+  const key = mode === 'scope' ? 2 : dimension[mode];
+  const grouped = new Map();
+  for (const row of records(data, s)) {
+    if (row[0] !== s.year) continue;
+    const code = row[key];
+    const record = grouped.get(code) ?? { code, adjusted: 0, actual: 0, count: 0 };
+    record.adjusted += row[7];
+    record.actual += row[8];
+    record.count += row[9];
+    grouped.set(code, record);
+  }
+  return Array.from(grouped.values(), (r) => ({ ...r, ...variance(r) }))
+    .sort((a, b) => b.actual - a.actual || b.adjusted - a.adjusted || a.code.localeCompare(b.code));
+}
+
 export function reconcile(data) {
   return municipal2025.map(([flow, scope, city, other]) => {
     const listed = sum(

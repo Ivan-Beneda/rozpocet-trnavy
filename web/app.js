@@ -1,4 +1,4 @@
-import { dataset, series, breakdown, compareChange, normalize, pct, reconcile } from './model.js';
+import { execution, variance, dataset, series, breakdown, compareChange, normalize, pct, reconcile } from './model.js';
 import { flows, groups, scopes, metrics, dimensions, source, report, licence } from './labels.js';
 import { icon, skyline } from './art.js';
 const $ = (sel) => document.querySelector(sel);
@@ -95,6 +95,78 @@ const sortLabels = {
   diff: ['Zmeny', 'Change'],
   title: ['Názvy', 'Name'],
 };
+const plan = () => state.basis === 'plan';
+const completionLabel = () => state.flow === 'V' ? t('Čerpanie', 'Spent') : t('Plnenie', 'Received');
+const varianceLabel = () => t('Odchýlka', 'Variance');
+function track(point) {
+  if (state.metric !== 'actual' || point.missing) return '';
+  const { diff, completion } = variance(point);
+  const ceiling = Math.max(100, completion || 0);
+  const label = t('z upraveného rozpočtu', 'of revised budget');
+  const bar = completion == null ? '' :
+    '<div class="targetLine" aria-hidden="true" style="--target:' + (10000 / ceiling) +
+      '%;--actual:' + Math.max(0, 100 * completion / ceiling) + '%"></div>';
+  return '<div class="outturn"><div><span>' +
+    (completion == null ? t('Odchýlka od rozpočtu', 'Budget variance') :
+      '<strong>' + rate(completion) + '</strong> ' + label) +
+    '</span><b>' + change(diff) + '</b></div>' + bar + '</div>';
+}
+
+function basisSwitch() {
+  if (state.year > db.current) return '';
+  const selected = plan();
+  const toggle = (id, label, active) =>
+    btn('basis:' + id, label, '', 'aria-pressed="' + active + '" aria-controls="rows"');
+  return '<div class="basis" role="group" aria-label="' + t('Porovnanie v tabuľke', 'Table comparison') + '">' +
+    toggle('years', t('Porovnať roky', 'Compare years'), !selected) +
+    toggle('plan', t('Plán a skutočnosť', 'Budget vs actual'), selected) + '</div>';
+}
+
+function planCells(item, max) {
+  const size = 50 * Math.abs(item.diff) / max;
+  const span = '<i aria-hidden="true" class="diverge" style="--l:' +
+    (item.diff < 0 ? 50 - size : 50) + '%;--w:' + size + '%"></i>';
+  return '<td data-title="' + tr(metrics.adjusted) + '">' + fmt(item.adjusted) + '</td>' +
+    '<td class="now" data-title="' + tr(metrics.actual) + '">' + fmt(item.actual) + '</td>' +
+    '<td class="delta" data-title="' + varianceLabel() + '"><div class="balance ' +
+    (item.diff > 0 ? 'above' : '') + '">' + span + '<span>' + change(item.diff) + '</span></div></td>' +
+    '<td data-title="' + completionLabel() + '">' + rate(item.completion) + '</td>';
+}
+
+function planNote() {
+  const provisional = state.year === db.current ? ' · ' + caption(state.year) : '';
+  return '<caption><b>' + state.year + provisional + '</b> · ' +
+    t('Odchýlka je skutočná suma mínus upravený rozpočet. Pomlčka znamená, že percento sa nedá určiť.',
+      'Variance is the actual amount minus the revised budget. A dash means no percentage can be calculated.') +
+    '</caption>';
+}
+
+function detailExecution(item) {
+  const mode = state.flow === 'P' ? 'scope' : state.group === 'economic' ? 'function' : 'economic';
+  const lines = execution(db, state, mode).sort(compareChange);
+  const rows = lines.map(r => {
+    const name = mode === 'scope' ? tr(scopes[r.code]) : label(mode, r.code);
+    return '<div><dt>' + name + '</dt><dd>' + change(r.diff) + '</dd></div>';
+  });
+  return '<tr class="detail"><td colspan="5"><div><h3>' + label(state.group, item.code) + ' · ' +
+    varianceLabel() + ' ' + state.year + '</h3><dl>' + rows.join('') +
+    '</dl><div class="extraControls">' + btn('trend', t('Pozrieť vývoj v čase', 'View trend')) +
+    btn('clear', t('Zrušiť výber', 'Clear selection') + icon('close')) + '</div></div></td></tr>';
+}
+
+function exportExecution() {
+  const head = [t('Rok', 'Year'), t('Tok', 'Direction'), t('Rozsah', 'Scope'),
+    t('Členenie', 'Dimension'), t('Kategória', 'Category'), tr(metrics.adjusted) + ' EUR',
+    tr(metrics.actual) + ' EUR', varianceLabel() + ' EUR', completionLabel() + ' %',
+    t('Stav', 'Status'), t('Počet riadkov', 'Entries'), t('Snímka', 'Snapshot'), t('Zdroj', 'Source')];
+  const lines = visible().map(r => [state.year, tr(flows[state.flow]), tr(scopes[state.scope]),
+    tr(dimensions[state.group]), label(state.group, r.code),
+    asEuro(r.adjusted), asEuro(r.actual), asEuro(r.diff),
+    r.completion == null ? '' : r.completion.toFixed(2).replace('.', sk ? ',' : '.'),
+    caption(state.year), r.count, db.asOf, 'Mesto Trnava · CC BY 4.0 · ' + source]);
+  save(head, lines, 'trnava-' + state.year + '-' + state.flow + '-' + state.group + '-plan-' + t('sk', 'en') + '.csv');
+}
+
 function masthead() {
   return `<header>
  <div class="mast"><div>${icon('book')} <b>${t('Verejné financie', 'Public finances')}</b>
@@ -109,7 +181,7 @@ function masthead() {
  ${tabset('flow', flows, t('Smer', 'Direction'))}
  <label for="year"><span>${t('Rok', 'Year')}</span><select id="year">${options(db.years, state.year)}</select></label>
  ${selections('scope', scopes, t('Rozpočet', 'Scope'))}
- <label for="compare"><span>${t('Porovnať s', 'Compare with')}</span><select id="compare">${options(
+ <label for="compare"><span>${plan() ? t('Základ grafu', 'Chart baseline') : t('Porovnať s', 'Compare with')}</span><select id="compare">${options(
    years().filter((y) => y !== state.year),
    state.compare
  )}</select></label>
@@ -127,6 +199,7 @@ function trend(points) {
         : integer.format(n / 100);
   return `<div class="trend"><div class="plot">
  ${[1, 0.5, 0].map((frac) => '<div class="gridline" style="bottom:' + frac * 100 + '%"><span>' + gridLabel(frac * top) + '</span></div>').join('')}
+ <div id="yearRail" tabindex="0" role="region" aria-label="${t('Vývoj po rokoch', 'Annual series')}"><div class="yearBars">
  ${points
    .map((d) => {
      const chosen = d.year === state.year;
@@ -165,9 +238,47 @@ function trend(points) {
      );
    })
    .join('')}
+ </div></div></div>
+ <div id="railControls" hidden>
+   ${btn('shift:back', '←', '', 'aria-label="' + t('Staršie roky', 'Earlier years') + '" aria-controls="yearRail"')}
+   <span></span>
+   ${btn('shift:next', '→', '', 'aria-label="' + t('Novšie roky', 'Later years') + '" aria-controls="yearRail"')}
  </div>
  <div class="legend"><span><i></i>${state.year}</span><span class="previous"><i></i>${state.compare}</span>
  <output id="hover" aria-live="polite">${state.metric === 'actual' ? t('Šrafované · priebežný rok', 'Hatched · year to date') : t('Vyber stĺpec roka', 'Select a year')}</output>${btn('amounts', t('Roky', 'Years'), 'seriesCsv openYears', 'aria-haspopup="dialog"')}${btn('series', icon('down') + 'CSV', 'seriesCsv', 'aria-label="' + t('CSV · Exportovať vývoj v čase', 'CSV · Export time series') + '"')}</div></div>`;
+}
+let railObserver;
+function centerYear(bar) {
+  const rail = $('#yearRail');
+  if (bar && rail.clientWidth < rail.scrollWidth) {
+    rail.scrollLeft = bar.offsetLeft - (rail.clientWidth - bar.offsetWidth) / 2;
+  }
+}
+function setupRail() {
+  const rail = $('#yearRail');
+  const controls = $('#railControls');
+  function labelRange() {
+    const { clientWidth, scrollWidth, scrollLeft } = rail;
+    const clipped = scrollWidth > clientWidth + 1;
+    controls.hidden = !clipped;
+    rail.tabIndex = clipped ? 0 : -1;
+    if (!clipped) return;
+    const step = scrollWidth / db.years.length;
+    const first = Math.max(0, Math.round(scrollLeft / step));
+    const last = Math.min(db.years.length - 1, Math.round((scrollLeft + clientWidth) / step) - 1);
+    controls.querySelector('span').textContent = db.years[first] + ' – ' + db.years[last];
+    controls.querySelector('button').disabled = scrollLeft < 1;
+    controls.querySelector('button:last-child').disabled = scrollWidth - clientWidth - scrollLeft < 1;
+  }
+  function position() {
+    centerYear(rail.querySelector('.bar[aria-pressed=true]'));
+    labelRange();
+  }
+  railObserver?.disconnect();
+  railObserver = new ResizeObserver(position);
+  railObserver.observe(rail);
+  rail.addEventListener('scroll', labelRange, { passive: true });
+  position();
 }
 function overview() {
   const points = series(db, state);
@@ -182,6 +293,7 @@ function overview() {
  ${focus ? btn('clear', label(state.group, focus) + icon('close'), 'chip', 'aria-label="' + t('Zrušiť filter', 'Clear filter') + ' ' + label(state.group, focus) + '"') : ''}
  <h2>${d.missing ? '—' : fmt(d.value)}</h2>
  <p class="difference">${canCompare ? '<strong>' + (rel === null ? change(delta) : (rel > 0 ? '+' : '') + rate(rel)) + '</strong> ' + t('oproti roku', 'vs') + ' ' + b.year + (rel === null ? '' : ' <span>(' + change(delta) + ')</span>') : t('Jeden rok nemá zodpovedajúce položky.', 'A matching year has no records.')}</p>
+ ${track(d)}
  </div>
  <div class="trendbox">${trend(points)}</div>
  <div class="metrics" role="group" aria-label="${t('Verzia rozpočtu', 'Budget measure')}">
@@ -199,14 +311,17 @@ function overview() {
  </section>
  <div class="context"><span>${t('Záznamy vo výbere', 'Source entries')} <b>${integer.format(d.count)}</b></span>
  ${d.future || b.future ? '<strong>' + t('Budúci rok je plán. Skutočnosť ešte nie je dostupná.', 'Future years are plans. Actuals are unavailable.') + '</strong>' : d.partial || b.partial ? '<strong>' + t('Rok ', 'Year ') + db.current + t(' je zatiaľ neúplný.', ' is incomplete.') + '</strong>' : ''}
- ${btn('audit', icon('doc') + t('Porovnanie so záverečným účtom 2025', 'Check against the 2025 report'))}</div>`;
+ ${btn('audit', icon('doc') + (state.year === 2025 && state.flow === 'V' && state.scope.includes('B') && state.metric === 'actual' ?
+   t('Záverečný účet uvádza o 48 467,07 € vyššie bežné výdavky mesta', 'City report shows €48,467.07 more in operating expenses') :
+   t('Porovnanie so záverečným účtom 2025', 'Check against the 2025 report')))}</div>`;
 }
 function tableControls() {
   return `<section class="rows" aria-labelledby="breakdown"><div class="lineTitle"><h2 id="breakdown">${state.flow === 'V' ? (state.metric === 'actual' ? t('Kam išli peniaze', 'Where funds go') : t('Plánované výdavky', 'Planned expenditure')) : t('Zdroje príjmov', 'Sources of revenue')}</h2>${btn('csv', icon('down') + t('Stiahnuť CSV', 'Download CSV'), 'download')}</div>
+ ${basisSwitch()}
  <div class="tablebar">
  ${state.flow === 'P' ? '<b>' + tr(dimensions.economic) + '</b>' : tabset('group', dimensions, t('Členenie', 'Group by'))}
  <div class="inputs"><label class="find">${icon('search')}<input id="filter" type="search" autocapitalize="off" placeholder="${t('Hľadať', 'Search')}" aria-label="${t('Hľadať kategóriu', 'Search categories')}"></label><label><select id="sort" aria-label="${t('Zoradiť podľa', 'Sort by')}">${Object.entries(
-   sortLabels
+   plan() ? { ...sortLabels, diff: ['Odchýlky', 'Variance'] } : sortLabels
  )
    .map(([k, v]) => '<option value="' + k + '"' + selected(k, sort) + '>' + tr(v) + '</option>')
    .join('')}</select></label></div></div>
@@ -221,7 +336,7 @@ const norm = (v) =>
 function visible() {
   const q = norm(filter),
     group = state.group;
-  const rows = breakdown(db, { ...state, focus: '' }).filter(
+  const rows = (plan() ? execution : breakdown)(db, { ...state, focus: '' }).filter(
     (d) =>
       !q || norm(label(group, d.code) + ' ' + (group === 'programme' ? '' : d.code)).includes(q)
   );
@@ -234,17 +349,23 @@ function drawRows() {
   const list = visible();
   const cut = list.length > pageSize;
   const group = state.group;
-  const note = list.some((item) => item.diff === null || item.share === null)
+  const max = Math.max(1, ...list.map(i => Math.abs(i.diff ?? 0)));
+  const note = plan() ? planNote() : list.some((item) => item.diff === null || item.share === null)
     ? `<caption>${t('Pomlčka označuje chýbajúci údaj alebo neurčitý podiel. Zmenu uvádzame len pri údajoch za oba roky.', 'A dash marks an unavailable value or undefined share. Changes require entries for both years.')}</caption>`
     : '';
+  const headers = plan()
+    ? [tr(metrics.adjusted) + ' · €', tr(metrics.actual) + ' · €', varianceLabel() + ' · €', completionLabel()]
+    : [state.year + ' · €', t('Podiel', 'Share'), state.compare + ' · €', t('Zmena', 'Change') + ' · €'];
   const row = (item, index) => {
     const active = item.code === state.focus;
     const subtitle = group === 'programme' ? '' : item.code;
+    const start = `<tr class="line ${active ? 'active' : ''} ${index >= pageSize ? 'more' : ''}">
+  <th scope="row">${btn('focus:' + item.code, '<span class="rowLabel">' + (subtitle ? '<small>' + subtitle + '</small>' : '') + label(group, item.code) + '</span>' + icon('arrow'), 'category', 'aria-expanded="' + active + '"')}</th>`;
+    if (plan()) return start + planCells(item, max) + '</tr>' + (active ? detailExecution(item) : '');
     const share = item.share === null
       ? '—'
       : `<div><i style="--fraction:${Math.max(0, Math.min(100, item.share))}%"></i><span>${rate(item.share)}</span></div>`;
-    return `<tr class="line ${active ? 'active' : ''} ${index >= pageSize ? 'more' : ''}">
-  <th scope="row">${btn('focus:' + item.code, '<span class="rowLabel">' + (subtitle ? '<small>' + subtitle + '</small>' : '') + label(group, item.code) + '</span>' + icon('arrow'), 'category', 'aria-expanded="' + active + '"')}</th>
+    return start + `
   <td class="now" data-title="${state.year}">${item.count ? fmt(item.value) : '—'}</td>
   <td class="share" data-title="${t('Podiel', 'Share')}">${share}</td>
   <td data-title="${state.compare}">${item.former ? fmt(item.prev) : '—'}</td>
@@ -253,8 +374,8 @@ function drawRows() {
   };
   $('[data-do="csv"]').disabled = !list.length;
   $('#rows').innerHTML = list.length
-    ? `<table>${note}
- <thead><tr><th scope="col">${tr(dimensions[group])}</th><th scope="col">${state.year} · €</th><th scope="col">${t('Podiel', 'Share')}</th><th scope="col">${state.compare} · €</th><th scope="col">${t('Zmena', 'Change')} · €</th></tr></thead>
+    ? `<table class="${plan() ? 'execution' : ''}">${note}
+ <thead><tr><th scope="col">${tr(dimensions[group])}</th>${headers.map(h => '<th scope="col">' + h + '</th>').join('')}</tr></thead>
  <tbody>${list.map(row).join('')}</tbody></table>
  ${cut ? btn('more', t('Zobraziť všetky kategórie', 'Show all categories') + ' (' + list.length + ')', 'showAll') : ''}`
     : '<p class="noRows">' +
@@ -291,6 +412,7 @@ function methodology() {
  <h3>${t('Výpočet', 'Calculation')}</h3>
  <p>${t('Schválené sumy sú pôvodný rozpočet, upravené zohľadňujú zmeny počas roka. Skutočnosť uvádza stav čerpania alebo príjmov vo výstupe. Rozdiely počítame v eurocentoch. Percentuálna zmena používa ako základ porovnávací rok. Pri nulovom základe ju neuvádzame.', 'Approved figures are initial amounts. Revised figures include subsequent amendments. Actuals reflect spending or receipts recorded in the source. Amounts and differences use integer cents. Percentage change uses the comparison year as baseline and is omitted if that baseline is zero.')}</p>
  <p>${t('Sumy sú v bežných cenách. Predvolený súčet obsahuje bežný a kapitálový rozpočet. Finančné operácie sa dajú pridať osobitne. Roky za dátumom výstupu sú plány. Nula v budúcom čerpaní neznamená nulové výdavky.', 'Amounts are nominal. The default combines operating and capital budgets. Financial transactions are optional. Years beyond the snapshot are plans. A zero in a future actuals field is treated as unavailable.')}</p>
+ <p>${t('Čerpanie a plnenie porovnávajú skutočnú sumu s upraveným rozpočtom toho istého roka. Percento uvádzame len pri kladnom rozpočte. Úsečky vľavo od stredu označujú nižšiu sumu, vpravo vyššiu. Dĺžka vychádza z najväčšej absolútnej odchýlky po filtrovaní.', 'The execution table compares actuals with the revised budget in the same year. Percentages require a positive budget. Bars left of centre show lower amounts, bars to the right higher amounts. The largest absolute variance after filtering sets the scale.')}</p>
  <h3>${t('Členenie a úpravy', 'Grouping and transformations')}</h3>
  <p>${t('Oblasti používajú prvé dve číslice funkčnej klasifikácie. Ekonomické členenie používa trojmiestnu podskupinu. Názvy sú skrátené a preložené. Jeden program môže v rôznych rokoch zmeniť číslo alebo názov. Programy porovnávame podľa názvu s explicitnými opravami preklepov. Pomlčka v tabuľke označuje chýbajúci údaj alebo neurčitý podiel. Pri radení podľa zmeny sú najprv najväčšie rozdiely bez ohľadu na znamienko. Ak chýba údaj za jeden z rokov, kategória je na konci.', 'Functions use the first two classification digits. Economic categories use the three-digit subgroup. Labels are shortened and translated. Programme numbers and names may change across years. Programme names are matched with explicit spelling corrections. A dash marks an unavailable value or undefined share. Sorting by change puts the largest absolute differences first. Categories missing either year appear last.')}</p>
  <p><a href="https://github.com/Ivan-Beneda/rozpocet-trnavy/blob/main/aggregate.py" target="_blank" rel="noopener">${t('Spracovanie dát v Pythone', 'Python pipeline')}</a></p>
@@ -417,6 +539,7 @@ function render() {
  <div class="printSource">${source} · ${date(db.asOf)} · ${state.metric === 'actual' ? t('Šrafovaný rok je priebežný.', 'Hatching indicates a partial year.') : ''}${state.year === 2025 && state.flow === 'V' && state.scope.includes('B') && state.metric === 'actual' ? '<p>' + t('Za celé bežné výdavky je súčet exportu o 48 467,07 € nižší ako suma za mesto na strane 35 záverečného účtu 2025. Príčina nie je potvrdená.', 'For 2025, the operating expenditure total in the export is €48,467.07 lower than the city-only figure on p. 35 of the annual report. The cause is unconfirmed.') + '</p>' : ''}</div>`;
   $('#filter').value = filter;
   drawRows();
+  setupRail();
   if (key)
     Array.from(document.querySelectorAll('[data-do]'))
       .find((el) => el.dataset.do === key)
@@ -439,6 +562,7 @@ function asEuro(cents) {
   return sk ? str.replace('.', ',') : str;
 }
 function download() {
+  if (plan()) return exportExecution();
   const group = state.group,
     lang = t('sk', 'en');
   const head = [
@@ -527,8 +651,18 @@ document.addEventListener('click', async (e) => {
       update({ year: v });
       $('.openYears')?.focus({ preventScroll: true });
       break;
+    case 'shift': {
+      const rail = $('#yearRail');
+      const step = rail.scrollWidth / db.years.length;
+      const count = Math.max(1, Math.floor(rail.clientWidth / step) - 1);
+      rail.scrollLeft += (v === 'next' ? 1 : -1) * count * step;
+      break;
+    }
     case 'year':
       update({ year: v });
+      break;
+    case 'basis':
+      update(v === 'plan' ? { basis: 'plan', metric: 'actual' } : { basis: '' });
       break;
     case 'metric':
       update({ metric: v });
@@ -625,6 +759,7 @@ root.addEventListener('keydown', (e) => {
   }[e.key];
   e.preventDefault();
   dest?.focus({ preventScroll: true });
+  centerYear(dest);
 });
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;

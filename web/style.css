@@ -388,10 +388,59 @@ select {
 .plot {
   display: grid;
   isolation: isolate;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 100%;
   position: relative;
   margin: 0 0 32px 55px;
   height: clamp(182px, 18vw, 260px);
+}
+#yearRail {
+  height: calc(100% + 40px);
+  margin-top: -6px;
+  padding: 6px 0 34px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+}
+.yearBars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  height: 100%;
+  min-width: 560px;
+}
+.yearBars button:focus-visible {
+  outline-offset: -2px;
+}
+#railControls:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-left: 44px;
+  color: var(--faint);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+}
+#railControls button {
+  color: var(--primary);
+  font-size: 21px;
+  min-height: 36px;
+  padding: 2px 14px;
+}
+#railControls button:disabled {
+  color: #a6acc0;
+}
+@media print {
+  #railControls {
+    display: none !important;
+  }
+  #yearRail {
+    overflow: visible;
+  }
+  .yearBars {
+    min-width: 0;
+  }
 }
 .gridline {
   position: absolute;
@@ -456,7 +505,7 @@ select {
   color: var(--faint);
   visibility: hidden;
 }
-.bar:nth-child(4n) span,
+.bar:nth-child(4n + 1) span,
 .bar:last-child span,
 .bar[aria-pressed='true'] span {
   visibility: visible;
@@ -1042,6 +1091,13 @@ code {
   }
   .inputs .find {
     flex: 1;
+    min-width: 0;
+  }
+  .inputs label:last-child {
+    flex: none;
+  }
+  .inputs #sort {
+    min-width: 108px;
   }
   .inputs {
     flex: 1 1 270px;
@@ -1600,5 +1656,179 @@ dialog h2 {
   .legend .previous i {
     background: repeating-linear-gradient(90deg, #c6a171 0 2px, #fff 2px 4px);
     border: 1px solid #634928;
+  }
+}
+
+/* Same-year execution uses one fixed budget marker in the summary.
+   Table bars share a zero at the centre, with exact signed values beside them. */
+.outturn {
+  margin: 0 0 18px;
+  color: var(--faint);
+  font-size: 13px;
+}
+.outturn > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.outturn strong {
+  color: var(--primary);
+  font-size: 17px;
+  font-weight: 690;
+}
+.outturn b {
+  color: var(--text);
+  font-weight: 625;
+  white-space: nowrap;
+}
+.targetLine {
+  position: relative;
+  height: 6px;
+  margin: 7px 2px 0 0;
+  background: linear-gradient(to right, var(--primary) min(var(--actual), var(--target)),
+    var(--gold) min(var(--actual), var(--target)), var(--gold) var(--actual),
+    #e0e5f1 var(--actual));
+}
+.targetLine::before {
+  content: '';
+  position: absolute;
+  height: 14px;
+  top: -4px;
+  left: var(--target);
+  border-left: 2px solid #64431c;
+}
+.basis {
+  display: flex;
+  gap: clamp(12px, 2vw, 36px);
+  margin: 0 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.basis button {
+  min-height: 43px;
+  padding: 5px 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  font-size: 15px;
+  font-weight: 565;
+  color: var(--faint);
+}
+.basis button[aria-pressed='true'] {
+  color: var(--primary);
+  font-weight: 690;
+  border-bottom-color: var(--primary);
+}
+.basis button:hover:enabled {
+  background: transparent;
+  border-bottom-color: var(--gold);
+}
+.balance {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(72px, 1fr) max-content;
+  gap: 11px;
+}
+.balance span {
+  min-width: 10em;
+}
+.execution td.delta {
+  width: 29%;
+  font-variant-numeric: tabular-nums;
+}
+.diverge {
+  position: relative;
+  display: block;
+  height: 9px;
+  background: #e7ebf3;
+}
+.diverge::before,
+.diverge::after {
+  content: '';
+  position: absolute;
+}
+.diverge::before {
+  inset: 0 auto 0 var(--l);
+  width: var(--w);
+  background: var(--primary);
+}
+.above .diverge::before {
+  background: #a9773f;
+}
+.diverge::after {
+  top: -4px;
+  bottom: -4px;
+  left: 50%;
+  border-left: 1px solid var(--faint);
+}
+@media screen and (min-width: 701px) and (max-width: 1000px) {
+  .execution td,
+  .execution th {
+    padding-inline: 5px;
+  }
+  .execution td.delta {
+    width: auto;
+  }
+  .balance {
+    grid-template-columns: auto;
+    gap: 5px;
+  }
+  .balance span {
+    min-width: 0;
+  }
+  .diverge {
+    grid-row: 2;
+  }
+}
+@media (max-width: 700px) {
+  .execution td.delta {
+    width: 100%;
+  }
+  .balance {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .balance span {
+    min-width: 0;
+  }
+  .basis {
+    gap: 0;
+  }
+  .basis button {
+    flex: 1;
+    font-size: clamp(12px, 3.75vw, 14px);
+  }
+  .outturn {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  .outturn strong {
+    font-size: 15px;
+  }
+}
+@media print {
+  .basis,
+  .targetLine {
+    display: none;
+  }
+  .outturn,
+  .difference {
+    margin-bottom: 4px;
+    font-size: 9pt;
+  }
+  .outturn strong {
+    font-size: inherit;
+  }
+  .summary {
+    padding: 8px 0;
+  }
+  .balance span {
+    min-width: 9em;
+  }
+  #rows .execution caption {
+    font-size: 9pt;
+    padding-bottom: 5px;
   }
 }

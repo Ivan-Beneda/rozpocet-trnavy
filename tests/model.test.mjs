@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dataset, normalize, breakdown, compareChange, series, records, reconcile, pct } from '../web/model.js';
+import { execution, variance, dataset, normalize, breakdown, compareChange, series, records, reconcile, pct } from '../web/model.js';
 import { groups, metrics, scopes } from '../web/labels.js';
 const db = dataset(JSON.parse(readFileSync(new URL('../web/budget.json', import.meta.url))));
 const options = (attrs) => normalize(db, attrs);
@@ -133,4 +133,47 @@ test('Bad aggregate and drifted codes fail before charts are rendered', () => {
   const bad = structuredClone(db);
   bad.rows[0][4] = 'unknown';
   assert.throws(() => dataset(bad));
+});
+
+test('execution totals use one year, exact cents and only a positive denominator', () => {
+  for (const year of db.years) {
+    for (const flow of ['V', 'P']) {
+      for (const scope of Object.keys(scopes)) {
+        for (const group of Object.keys(groups)) {
+          const s = options({ flow, scope, group, year, basis: 'plan' });
+          const point = series(db, s).find(r => r.year === year);
+          const parts = execution(db, s);
+          if (year > db.current) {
+            assert.equal(s.basis, undefined);
+            assert.deepEqual(parts, []);
+            assert.deepEqual(variance(point), { diff: null, completion: null });
+            continue;
+          }
+          assert.equal(s.basis, 'plan');
+          for (const k of ['adjusted', 'actual', 'count']) {
+            assert.equal(parts.reduce((v, r) => v + r[k], 0), point[k]);
+          }
+          assert.equal(parts.reduce((v, r) => v + r.diff, 0), point.actual - point.adjusted);
+          for (const part of parts) {
+            assert.equal(part.completion, pct(part.actual, part.adjusted));
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(variance({ adjusted: 0, actual: 102 }), { diff: 102, completion: null });
+  assert.deepEqual(variance({ adjusted: 10, actual: 0 }), { diff: -10, completion: 0 });
+  assert.deepEqual(variance({ adjusted: 10, actual: 13 }), { diff: 3, completion: 130 });
+  assert.deepEqual(variance({ missing: true, adjusted: 0, actual: 0 }), { diff: null, completion: null });
+  assert.equal(options({ basis: 'plan', metric: 'approved' }).basis, undefined);
+});
+test('drilling from a budget deviation to its sources preserves the signed difference', () => {
+  for (const [flow, group, mode] of [['V','function','economic'],['V','programme','economic'],
+    ['V','economic','function'],['P','economic','scope']]) {
+    const s = options({ flow, group, basis: 'plan' });
+    for (const row of execution(db, s)) {
+      const details = execution(db, { ...s, focus: row.code }, mode);
+      assert.equal(details.reduce((sum, item) => sum + item.diff, 0), row.diff);
+    }
+  }
 });

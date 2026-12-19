@@ -10,6 +10,14 @@ A Slovak and English explorer for the City of Trnava's programme budget. Compare
 
 Choose a year, change the baseline and select a category. The chart follows that category across all 20 years. Export the trend beside the chart, or export the filtered categories beside the table. The share action saves the analytical selection in a URL. The print layout fits the default 2025 view on A4 landscape.
 
+## Comparing spending to plan
+
+Open [Budget vs actual for 2025](https://ivan-beneda.vezen.chatgpt.site/play/rozpocet-trnavy/?lang=en&year=2025&basis=plan). The current operating and capital expenditure view totals €73,171,962.78 against a revised budget of €83,100,176.42. That is 88.1% after rounding, with a signed difference of −€9,928,213.64. This is the aggregate of the selected export. Keep the report discrepancy below in mind.
+
+The **Budget vs actual** table uses the same year for every column. Its horizontal bars start at zero in the middle. Amounts below the revised figure extend left, and amounts above it extend right. Each signed difference is also shown in full. Filtering rescales the bars to the largest absolute difference in the result. Select a row to account for the difference by subgroup. For revenue the next level is the operating, capital or financing scope. Sorting by **Variance** orders by magnitude.
+
+The denominator must be positive for a percentage. A row with a recorded zero still has a euro difference. The table CSV retains both original sums, the signed difference, a percentage to two decimal places when defined, the provisional status and attribution. The chart keeps its separate comparison year. Selecting a different measure or a year beyond the snapshot returns to the year comparison.
+
 ## How it works
 
 [aggregate.py](aggregate.py) converts euro values to integer cents via Decimal. It rejects duplicate source identifiers, changed organisation scope, unrecognised classifications and fractional cents. A programme number may change meaning, so an explicit set of source labels controls the programme grouping. Two spelling variants are corrected. Short labels and translations live in [labels.js](web/labels.js).
@@ -20,13 +28,15 @@ The input contains 84,152 rows. [The static aggregate](web/budget.json) contains
 
 ## Reading the chart
 
-With a year bar focused, press Left or Right to inspect adjacent years, including years labelled **No items**. Home and End focus the first or last year with an available value. Press Enter to select it. On a phone, choose **Years** (**Roky**) under the chart to see the same data in a list with larger touch targets. The current filters remain active. Future years are disabled when looking at recorded rather than planned amounts. The CSV button exports the series.
+With a year bar focused, press Left or Right to inspect adjacent years, including years labelled **No items**. Home and End focus the first or last year with an available value. Press Enter to select it. Each column has a target of at least 28 CSS pixels on screen. On narrower screens the current year is brought into view, and the adjacent arrows move the visible time window without changing the selection. On a phone, choose **Years** (**Roky**) under the chart to see the same data in a list with larger touch targets. The current filters remain active. Future years are disabled when looking at recorded rather than planned amounts. The CSV button exports the series.
 
 ## Sources and reconciliation
 
 [Mesto Trnava · Programový rozpočet](https://opendata.trnava.sk/sk/dataset/programovy-rozpocet), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Daily JSON endpoint](https://egov.trnava.sk/Default.aspx?NavigationState=778:0::plac1889:_144156_5_8). Retrieved 12 December 2026. Data is grouped, relabelled and translated. Original input SHA-256 `6dc356b4a68a793167894e77b76a002a96755c9b191830a56d9652f4f487cc74`.
 
 [Municipal report, page 35](https://www.trnava.sk/content/files/transparentnost/zaverecnyucet2025_hodnotiaca%20sprava2025.pdf#page=35), checked 12 December 2026. The in-app check keeps city figures separate from budget organisations. The feed agrees to the cent for 2025 operating revenue, capital revenue and capital expenditure. Recorded operating expenditure differs. The feed adds up to €51,791,475.00 and the report gives €51,839,942.07 for the city alone. The €48,467.07 difference has an undetermined cause. Neither figure is overwritten.
+
+The 18 December 2026 review checked scope and column definitions against the [municipal report, pp. 17 and 35](https://www.trnava.sk/content/files/transparentnost/zaverecnyucet2025_hodnotiaca%20sprava2025.pdf#page=17) and the [city annual accounts index](https://www.trnava.sk/stranka/zaverecny-ucet-mesta). The [ONS bar chart guide](https://service-manual.ons.gov.uk/data-visualisation/chart-types/bar-charts) and [axes guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines) informed the zero baseline. The 12 December input remains unchanged.
 
 ## Run locally
 
@@ -51,7 +61,7 @@ npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
 node --test tests/browser.mjs
 ```
 
-The regression cases added on 13 December 2026 use expenditure by programme for 2025 versus 2009, plus recorded zero amounts for revenue subgroup 340 in 2015 versus 2014. They use the existing 12 December snapshot.
+The regression cases added on 13 December 2026 use expenditure by programme for 2025 versus 2009, plus recorded zero amounts for revenue subgroup 340 in 2015 versus 2014. They use the existing 12 December snapshot. On 18 December 2026, tests were added for same-year totals across scopes, differences by subgroup, zero denominators, amounts exceeding the plan, CSV, opening a shared selection and the one-page default expenditure comparison on A4 landscape.
 
 ## Design and type
 
