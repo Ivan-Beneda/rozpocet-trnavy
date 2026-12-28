@@ -4,11 +4,41 @@ A Slovak and English explorer for the City of Trnava's programme budget. Compare
 
 [Open the demo](https://ivan-beneda.vezen.chatgpt.site/?p=rozpocet-trnavy&lang=en) · [Slovenská verzia](https://ivan-beneda.vezen.chatgpt.site/?p=rozpocet-trnavy) · [Portfolio source](https://github.com/Ivan-Beneda/portfolio)
 
-![An interactive explorer for Trnava open budget data with reproducible Python aggregation](docs/preview.webp)
+![2025 transport spending and the eight groups behind the change](docs/preview.webp)
 
 ## Try it
 
 Choose a year, change the baseline and select a category. The chart follows that category across all 20 years. Export the trend beside the chart, or export the filtered categories beside the table. The share action saves the analytical selection in a URL. The print layout fits the default 2025 view on A4 landscape.
+
+## From the programme to the numbers
+
+Open [Budget changes · Transport](https://ivan-beneda.vezen.chatgpt.site/play/rozpocet-trnavy/?lang=en&view=changes&year=2025&group=programme&focus=transport) or the [Slovak walkthrough](docs/rozklad.md). In 2025, the transport programme has 174 source entries grouped into eight rows. Which comparison you choose matters.
+
+| Comparison | Start | End | Difference |
+| --- | ---: | ---: | ---: |
+| Approved → Revised | €11,707,198.00 | €14,235,526.85 | +€2,528,328.85 |
+| Revised → Actual | €14,235,526.85 | €12,635,963.00 | −€1,599,563.85 |
+| Approved → Actual | €11,707,198.00 | €12,635,963.00 | +€928,765.00 |
+
+Choose **Revised → Actual** and open capital subgroup 710. Its 76 entries account for −€1,556,255.45 of the change. The detail shows the two amounts and the subtraction. Use **All groups CSV** to locate `V/K/04/710/transport`. **Share** keeps the selected group and step in the URL. **Category trend** returns to the selected programme across years.
+
+[The calculation](web/ledger.js) uses integer cents and checks that increases plus decreases equal the change of totals. The groups are ranked by absolute change on one scale across all pages. The centre line denotes zero and the signed values remain visible. Missing entries, recorded zeroes, partial observations and future plans have separate states. Future years only support approved versus revised. Print and CSV include every matching group even when the screen shows eight at a time.
+
+[![Programme history](docs/transport.webp)](docs/transport.webp)
+
+## Checking the 2025 assessment
+
+Open **2025 programme report** and switch between operating, capital and their published total. The table compares each of ten programmes at the selected measure. Choosing a programme opens its contributing groups. **Print** includes the selected comparison with the input in cents, the rounded amounts and the relevant PDF pages. **All three measures CSV** exports 30 rows for that scope with both source digests and a note on coverage.
+
+![An independent check of 2025 observed amounts against ten PDF pages](docs/report.webp)
+
+The [city’s index](https://www.trnava.sk/stranka/zaverecny-ucet-mesta) links the [2025 assessment](https://www.trnava.sk/content/files/transparentnost/zaverecnyucet2025_hodnotiaca%20sprava2025.pdf#page=90). The visible title and resolution 1008/2026 on pages 1–2 identify the document. Its PDF metadata retains the word *Návrh*. The source for this comparison is the specific 244-page file referenced by the city, checked on 28 December 2026. SHA-256 `5172089eb859deeb23fccef9253cc22ba30e1b1eb8a39499c8fe06c900948f36`.
+
+[The reference table](web/programmes.js) holds 90 whole-euro values transcribed from pages 90, 113, 132, 138, 161, 166, 184, 197, 215 and 234. Round the selected feed **after** summing. The combined column uses each published total directly. On [page 132](https://www.trnava.sk/content/files/transparentnost/zaverecnyucet2025_hodnotiaca%20sprava2025.pdf#page=132), the waste row gives €6,258,261 in actual expenses. Summing the rounded operating and capital figures would give €6,258,262. The feed totals €6,216,308.12. Its rounded difference from the published total is −€41,953.
+
+Five programmes agree in all three measures for combined expenditure and eight for capital alone. The export covers one organisation. The report may cover more. The figures alone cannot establish the reason for a gap. These programme comparisons are independent of the city-only check on page 35.
+
+<table><tr><td><img width="285" src="docs/phone.webp" alt="The three transport steps at phone width"></td><td><img width="285" src="docs/detail.webp" alt="English detail and stable group key"></td></tr></table>
 
 ## Comparing spending to plan
 
@@ -44,7 +74,7 @@ Use Python 3.11+ and Node.js 24+. No external packages or keys are required.
 
 ```sh
 python -m unittest discover -s tests
-node --test tests/model.test.mjs
+node --test tests/*.test.mjs
 python -m http.server 4183 --bind 127.0.0.1 --directory web
 ```
 
@@ -62,6 +92,17 @@ node --test tests/browser.mjs
 ```
 
 The regression cases added on 13 December 2026 use expenditure by programme for 2025 versus 2009, plus recorded zero amounts for revenue subgroup 340 in 2015 versus 2014. They use the existing 12 December snapshot. On 18 December 2026, tests were added for same-year totals across scopes, differences by subgroup, zero denominators, amounts exceeding the plan, CSV, opening a shared selection and the one-page default expenditure comparison on A4 landscape.
+
+### Checking the document
+
+The optional [document check](tests/report_check.py) needs Node.js and Python with `pypdf` (tested with 6.9.2). Choose a local copy or explicitly fetch the city PDF into memory. The check rejects a changed digest, a shifted page reference or an unexpected programme heading before comparing the numbers.
+
+```sh
+python tests/report_check.py --source /path/to/assessment.pdf
+python tests/report_check.py --download
+```
+
+On 28 December 2026 the added [calculation tests](tests/ledger.test.mjs) covered the 600 combinations of year, direction, scope and requested step, all available categories, report rounding, CSVs, unsafe group data and invalid links. The browser checks also cover touch, keyboard and focus, report drill-down, whole-selection exports, one- and multi-page print, and a failed snapshot followed by retry. The optional `QA_BASE` accepts only an existing local server at `http://127.0.0.1:PORT/play/rozpocet-trnavy/`. The app has no new storage, accounts or tracking.
 
 ## Design and type
 

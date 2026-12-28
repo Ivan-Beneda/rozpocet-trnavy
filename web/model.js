@@ -1,4 +1,6 @@
 import { groups, dimensions, metrics, flows, scopes, municipal2025 } from './labels.js';
+export const steps = { revision: ['approved', 'adjusted'], execution: ['adjusted', 'actual'], overall: ['approved', 'actual'] };
+export const rowCode = row => [row[1], row[2], row[3] || '-', row[4], row[5]].join('/');
 const dimension = { function: 3, economic: 4, programme: 5 };
 const amount = { approved: 6, adjusted: 7, actual: 8 };
 const sum = (list, idx) => list.reduce((n, r) => n + r[idx], 0);
@@ -7,6 +9,7 @@ export const pct = (n, total) => (total > 0 ? (100 * n) / total : null);
 export function dataset(d) {
   if (
     !d ||
+    typeof d.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(d.sha256) ||
     !/^20\d\d-\d\d-\d\d$/.test(d.asOf) ||
     !Array.isArray(d.rows) ||
     !d.rows.length ||
@@ -21,9 +24,12 @@ export function dataset(d) {
     !years.includes(current)
   )
     throw Error('bad years');
+  const unique = new Set();
+  const absolute = [0, 0, 0];
   for (const r of d.rows) {
     if (
-      r.length !== 10 ||
+      !Array.isArray(r) || r.length !== 10 ||
+      !r.slice(1, 6).every(x => typeof x === 'string') ||
       !Object.hasOwn(flows, r[1]) ||
       !['B', 'K', 'F'].includes(r[2]) ||
       !(r[1] === 'P' ? r[3] === '' : Object.hasOwn(groups.function, r[3])) ||
@@ -33,6 +39,13 @@ export function dataset(d) {
       r[9] < 1
     )
       throw Error('bad grouping');
+    const group = r[0] + '/' + rowCode(r);
+    if (unique.has(group)) throw Error('repeated grouping');
+    unique.add(group);
+    for (let i = 0; i < 3; i++) {
+      absolute[i] += Math.abs(r[i+6]);
+      if (absolute[i] > 2 ** 52 - 1) throw Error('unsafe subtraction');
+    }
   }
   if (sum(d.rows, 9) !== d.records) throw Error('count changed');
   return { ...d, years, current };
@@ -60,12 +73,17 @@ export function normalize(data, raw) {
     typeof raw.focus === 'string' &&
     Object.hasOwn(groups[group], raw.focus) &&
     data.rows.some(
-      (r) => r[1] === flow && scope.includes(r[2]) && r[dimension[group]] === raw.focus
+      (r) => r[1] === flow && (raw.view === 'changes' || scope.includes(r[2])) && r[dimension[group]] === raw.focus
     )
       ? raw.focus
       : '';
   const opts = { year, flow, scope, metric, group, compare: base, focus };
   if (raw.basis === 'plan' && metric === 'actual') opts.basis = 'plan';
+  if (raw.view === 'changes') {
+    opts.view = 'changes';
+    opts.step = year > data.current ? 'revision' : choose(steps, raw.step, 'execution');
+    if (typeof raw.part === 'string' && records(data, opts).some(r => r[0] === year && rowCode(r) === raw.part)) opts.part = raw.part;
+  }
   return opts;
 }
 export function records(data, s, focus = s.focus) {

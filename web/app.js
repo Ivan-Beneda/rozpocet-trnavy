@@ -1,6 +1,8 @@
 import { execution, variance, dataset, series, breakdown, compareChange, normalize, pct, reconcile } from './model.js';
 import { flows, groups, scopes, metrics, dimensions, source, report, licence } from './labels.js';
 import { icon, skyline } from './art.js';
+import { ledger, ledgerCsv, evidenceCsv } from './ledger.js';
+import { ledgerView, batch } from './ledger-view.js';
 const $ = (sel) => document.querySelector(sel);
 const root = $('#app');
 const sk = new URLSearchParams(location.search).get('lang') !== 'en';
@@ -96,6 +98,9 @@ const sortLabels = {
   title: ['Názvy', 'Name'],
 };
 const plan = () => state.basis === 'plan';
+const changes = () => state.view === 'changes';
+const book = ledgerView({ t, tr, fmt, change, btn, label, integer, date });
+let reportScope = 'BK', reportMetric = 'actual';
 const completionLabel = () => state.flow === 'V' ? t('Čerpanie', 'Spent') : t('Plnenie', 'Received');
 const varianceLabel = () => t('Odchýlka', 'Variance');
 function track(point) {
@@ -150,7 +155,7 @@ function detailExecution(item) {
   });
   return '<tr class="detail"><td colspan="5"><div><h3>' + label(state.group, item.code) + ' · ' +
     varianceLabel() + ' ' + state.year + '</h3><dl>' + rows.join('') +
-    '</dl><div class="extraControls">' + btn('trend', t('Pozrieť vývoj v čase', 'View trend')) +
+    '</dl><div class="extraControls">' + btn('detail-ledger', book.title()) + btn('trend', t('Pozrieť vývoj v čase', 'View trend')) +
     btn('clear', t('Zrušiť výber', 'Clear selection') + icon('close')) + '</div></div></td></tr>';
 }
 
@@ -167,6 +172,15 @@ function exportExecution() {
   save(head, lines, 'trnava-' + state.year + '-' + state.flow + '-' + state.group + '-plan-' + t('sk', 'en') + '.csv');
 }
 
+function compareControl() {
+  if (!changes()) return `<label for="compare"><span>${plan() ? t('Základ grafu', 'Chart baseline') : t('Porovnať s', 'Compare with')}</span><select id="compare">${options(
+   years().filter((y) => y !== state.year),
+   state.compare
+ )}</select></label>`;
+  if (state.flow === 'P') return '<span class="revenue-group">' + tr(dimensions.economic) + '</span>';
+  return selections('group', dimensions, t('Členenie', 'Group by'));
+}
+
 function masthead() {
   return `<header>
  <div class="mast"><div>${icon('book')} <b>${t('Verejné financie', 'Public finances')}</b>
@@ -177,14 +191,12 @@ function masthead() {
  </div>
  <div class="intro"><div><h1>${t('Rozpočet Trnavy', 'Trnava budget')}</h1>
  <p>${t('Nezávislý prehľad údajov mesta', 'Independent view of municipal data')} <span>·</span> <time>${date(db.asOf)}</time></p></div>${skyline()}</div>
+ ${book.navigation(changes())}
  <div class="filters">
  ${tabset('flow', flows, t('Smer', 'Direction'))}
  <label for="year"><span>${t('Rok', 'Year')}</span><select id="year">${options(db.years, state.year)}</select></label>
  ${selections('scope', scopes, t('Rozpočet', 'Scope'))}
- <label for="compare"><span>${plan() ? t('Základ grafu', 'Chart baseline') : t('Porovnať s', 'Compare with')}</span><select id="compare">${options(
-   years().filter((y) => y !== state.year),
-   state.compare
- )}</select></label>
+ ${compareControl()}
  </div></header>`;
 }
 function trend(points) {
@@ -398,7 +410,7 @@ function detailRow(item) {
     : rows.map((r) => [label(mode, r.code), r.value]);
   return `<tr class="detail"><td colspan="5"><div><h3>${label(state.group, item.code)} · ${state.year}</h3>
  ${list.length ? '<dl>' + list.map(([name, value]) => '<div><dt>' + name + '</dt><dd>' + fmt(value) + '</dd></div>').join('') + '</dl>' : '<p>' + t('Za tento rok chýbajú záznamy.', 'No records for this year.') + '</p>'}
- <div class="extraControls">${btn('trend', t('Pozrieť vývoj v čase', 'View trend'))}${btn('clear', t('Zrušiť výber', 'Clear selection') + icon('close'))}</div>
+ <div class="extraControls">${btn('detail-ledger', book.title())}${btn('trend', t('Pozrieť vývoj v čase', 'View trend'))}${btn('clear', t('Zrušiť výber', 'Clear selection') + icon('close'))}</div>
  </div></td></tr>`;
 }
 
@@ -413,6 +425,9 @@ function methodology() {
  <p>${t('Schválené sumy sú pôvodný rozpočet, upravené zohľadňujú zmeny počas roka. Skutočnosť uvádza stav čerpania alebo príjmov vo výstupe. Rozdiely počítame v eurocentoch. Percentuálna zmena používa ako základ porovnávací rok. Pri nulovom základe ju neuvádzame.', 'Approved figures are initial amounts. Revised figures include subsequent amendments. Actuals reflect spending or receipts recorded in the source. Amounts and differences use integer cents. Percentage change uses the comparison year as baseline and is omitted if that baseline is zero.')}</p>
  <p>${t('Sumy sú v bežných cenách. Predvolený súčet obsahuje bežný a kapitálový rozpočet. Finančné operácie sa dajú pridať osobitne. Roky za dátumom výstupu sú plány. Nula v budúcom čerpaní neznamená nulové výdavky.', 'Amounts are nominal. The default combines operating and capital budgets. Financial transactions are optional. Years beyond the snapshot are plans. A zero in a future actuals field is treated as unavailable.')}</p>
  <p>${t('Čerpanie a plnenie porovnávajú skutočnú sumu s upraveným rozpočtom toho istého roka. Percento uvádzame len pri kladnom rozpočte. Úsečky vľavo od stredu označujú nižšiu sumu, vpravo vyššiu. Dĺžka vychádza z najväčšej absolútnej odchýlky po filtrovaní.', 'The execution table compares actuals with the revised budget in the same year. Percentages require a positive budget. Bars left of centre show lower amounts, bars to the right higher amounts. The largest absolute variance after filtering sets the scale.')}</p>
+ <h3>${t('Rozklad zmien', 'Budget changes')}</h3>
+ <p>${t('V rámci jedného roka vyber dve fázy. Od druhej sumy odpočítame prvú. Každý riadok spája jeden druh rozpočtu, oblasť, ekonomickú podskupinu a program. Príjmy nemajú funkčnú oblasť. Číslo skupiny sa zhoduje s kľúčom v CSV. Súčtom zvýšení a znížení musí byť čistá zmena. Kontrolný rozdiel je vtedy nula.', 'Select two measures within one year. The change is the second value minus the first. Each group combines scope, function, economic subgroup and programme. Revenue has no function. A group’s key matches its CSV key. Increases and decreases must add up to the net change. The sum check should then be zero.')}</p>
+ <p>${t('Programy v správe 2025 porovnávame s exportom zaokrúhleným na celé eurá až po sčítaní. Spoločný údaj za oba druhy preberáme priamo z príslušnej strany správy. Súčet osobitne zaokrúhlených súm sa môže o euro líšiť.', 'For the 2025 programme report, round the feed to whole euros only after adding up the groups. We use the report’s published combined total. The sum of individually rounded subtotals can differ by one euro.')}</p>
  <h3>${t('Členenie a úpravy', 'Grouping and transformations')}</h3>
  <p>${t('Oblasti používajú prvé dve číslice funkčnej klasifikácie. Ekonomické členenie používa trojmiestnu podskupinu. Názvy sú skrátené a preložené. Jeden program môže v rôznych rokoch zmeniť číslo alebo názov. Programy porovnávame podľa názvu s explicitnými opravami preklepov. Pomlčka v tabuľke označuje chýbajúci údaj alebo neurčitý podiel. Pri radení podľa zmeny sú najprv najväčšie rozdiely bez ohľadu na znamienko. Ak chýba údaj za jeden z rokov, kategória je na konci.', 'Functions use the first two classification digits. Economic categories use the three-digit subgroup. Labels are shortened and translated. Programme numbers and names may change across years. Programme names are matched with explicit spelling corrections. A dash marks an unavailable value or undefined share. Sorting by change puts the largest absolute differences first. Categories missing either year appear last.')}</p>
  <p><a href="https://github.com/Ivan-Beneda/rozpocet-trnavy/blob/main/aggregate.py" target="_blank" rel="noopener">${t('Spracovanie dát v Pythone', 'Python pipeline')}</a></p>
@@ -529,17 +544,20 @@ function serialize() {
 function render() {
   const old = document.activeElement,
     key = old?.getAttribute('data-do');
+  railObserver?.disconnect();
+  root.classList.toggle('show-ledger', changes());
   root.innerHTML =
     masthead() +
-    overview() +
-    tableControls() +
+    (changes() ? book.panel(db, state) : overview() + tableControls()) +
     `<footer><span><a href="${source}" target="_blank" rel="noopener">Mesto Trnava</a> · ${t('spracované údaje', 'adapted data')} · <a href="${licence}" target="_blank" rel="noopener">CC BY 4.0</a></span>
  <span>${t('Zobrazené sumy sú súčty riadkov exportu.', 'Figures are sums of feed entries.')}</span>
  ${btn('about', t('Metodika', 'Methods'))}</footer>
- <div class="printSource">${source} · ${date(db.asOf)} · ${state.metric === 'actual' ? t('Šrafovaný rok je priebežný.', 'Hatching indicates a partial year.') : ''}${state.year === 2025 && state.flow === 'V' && state.scope.includes('B') && state.metric === 'actual' ? '<p>' + t('Za celé bežné výdavky je súčet exportu o 48 467,07 € nižší ako suma za mesto na strane 35 záverečného účtu 2025. Príčina nie je potvrdená.', 'For 2025, the operating expenditure total in the export is €48,467.07 lower than the city-only figure on p. 35 of the annual report. The cause is unconfirmed.') + '</p>' : ''}</div>`;
-  $('#filter').value = filter;
-  drawRows();
-  setupRail();
+ <div class="printSource">${source} · ${date(db.asOf)} · ${!changes() && state.metric === 'actual' ? t('Šrafovaný rok je priebežný.', 'Hatching indicates a partial year.') : ''}${state.year === 2025 && state.flow === 'V' && state.scope.includes('B') && (changes() || state.metric === 'actual') ? '<p>' + t('Za celé bežné výdavky je súčet exportu o 48 467,07 € nižší ako suma za mesto na strane 35 záverečného účtu 2025. Príčina nie je potvrdená.', 'For 2025, the operating expenditure total in the export is €48,467.07 lower than the city-only figure on p. 35 of the annual report. The cause is unconfirmed.') + '</p>' : ''}</div>`;
+  if (!changes()) {
+    $('#filter').value = filter;
+    drawRows();
+    setupRail();
+  }
   if (key)
     Array.from(document.querySelectorAll('[data-do]'))
       .find((el) => el.dataset.do === key)
@@ -547,11 +565,12 @@ function render() {
   if (old?.id) document.getElementById(old.id)?.focus({ preventScroll: true });
 }
 function update(fields) {
+  if (changes() && !Object.hasOwn(fields, 'part')) fields = { ...fields, part: '' };
   state = normalize(db, { ...state, ...fields });
   if (state.focus) pageSize = 100;
   if (fields.group || fields.flow) {
     filter = '';
-    pageSize = 10;
+    pageSize = state.focus ? 100 : 10;
   }
   history.replaceState(null, '', serialize());
   render();
@@ -638,11 +657,116 @@ function save(head, lines, name) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
+function reveal(selector, block = 'start') {
+  const node = $(selector);
+  if (!node) return;
+  node.focus({ preventScroll: true });
+  node.scrollIntoView({ block, behavior: 'instant' });
+}
+
+window.addEventListener('beforeprint', () => {
+  if ($('dialog[open] #programme-report') && !$('#report-paper'))
+    root.insertAdjacentHTML('afterbegin', book.paperReport(db, reportScope, reportMetric));
+});
+window.addEventListener('afterprint', () => $('#report-paper')?.remove());
+
+function updateReport(id) {
+  const panel = $('#programme-report');
+  if (!panel) return;
+  panel.innerHTML = book.reportContent(db, reportScope, reportMetric);
+  reveal(id, 'nearest');
+}
+
+function announceLine() {
+  const detail = $('#evidence');
+  $('#reading').textContent = detail ? detail.innerText.split('\n').slice(0, 4).join(' · ') +
+    ' · ' + $('.equates').textContent : $('.no-groups')?.textContent || '';
+}
+
+function openLedger(extras = {}) {
+  update({ view: 'changes', part: '', ...extras });
+  reveal('#ledger-heading');
+}
+
 document.addEventListener('click', async (e) => {
   const target = e.target.closest('button[data-do]');
   if (!target || target.disabled) return;
   const [op, v] = target.dataset.do.split(':');
   switch (op) {
+    case 'dashboard':
+      if (changes()) {
+        filter = '';
+        update({ view: '' });
+      }
+      break;
+    case 'ledger':
+    case 'detail-ledger':
+      if (!changes()) openLedger();
+      else reveal('#ledger-heading');
+      break;
+    case 'step':
+      update({ step: v });
+      announceLine();
+      break;
+    case 'bucket':
+      filter = '';
+      update({ focus: v });
+      reveal('#categories summary', 'nearest');
+      announceLine();
+      break;
+    case 'sheet': {
+      const current = ledger(db, state);
+      const n = Math.floor(current.rows.indexOf(current.selected) / batch);
+      const row = current.rows[(n + (v === 'next' ? 1 : -1)) * batch];
+      if (row) {
+        update({ part: row.code });
+        reveal('#drivers-heading');
+        announceLine();
+      }
+      break;
+    }
+    case 'part':
+      update({ part: v });
+      announceLine();
+      if (matchMedia('(max-width: 900px)').matches) reveal('#evidence');
+      break;
+    case 'back-parts':
+      reveal('.driver[aria-pressed=true]', 'center');
+      break;
+    case 'trend-part': {
+      const code = ledger(db, state).selected;
+      const key = { economic: code.economic, programme: code.programme, function: code.division };
+      filter = '';
+      update({ view: '', focus: key[state.group], metric: state.year > db.current ? 'adjusted' : 'actual' });
+      reveal('.bar[aria-pressed=true]', 'center');
+      break;
+    }
+    case 'lines-csv': {
+      const { head, lines } = ledgerCsv(db, state, ledger(db, state), sk);
+      save(head, lines, 'trnava-' + state.year + '-' + state.step + '-' + t('sk', 'en') + '.csv');
+      break;
+    }
+    case 'documents':
+      reportScope = ['BK', 'B', 'K'].includes(state.scope) ? state.scope : 'BK';
+      reportMetric = changes() && state.step === 'revision' ? 'adjusted' : 'actual';
+      modal(book.reportDialog(db, reportScope, reportMetric));
+      break;
+    case 'report-metric':
+      reportMetric = v;
+      updateReport('[data-do="report-metric:' + v + '"]');
+      break;
+    case 'report-csv': {
+      const { head, lines } = evidenceCsv(db, reportScope, sk);
+      save(head, lines, 'trnava-2025-' + reportScope + '-' + t('sprava', 'report') + '.csv');
+      break;
+    }
+    case 'inspect':
+      target.closest('dialog').close();
+      openLedger({
+        flow: 'V', group: 'programme', focus: v, scope: reportScope, year: 2025,
+        metric: 'actual', step: reportMetric === 'actual' ? 'execution' : 'revision',
+      });
+      break;
     case 'amounts':
       modal(amounts());
       break;
@@ -739,6 +863,11 @@ root.addEventListener('input', (e) => {
   }
 });
 root.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.closest('#categories[open]')) {
+    $('#categories').open = false;
+    $('#categories summary').focus();
+    return;
+  }
   const bar = e.target.closest('.bar');
   if (
     !bar ||
@@ -761,9 +890,16 @@ root.addEventListener('keydown', (e) => {
   dest?.focus({ preventScroll: true });
   centerYear(dest);
 });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'report-scope') {
+    reportScope = e.target.value;
+    updateReport('#report-scope');
+  }
+});
 root.addEventListener('change', (e) => {
   const { id, value } = e.target;
   if (['year', 'compare', 'scope'].includes(id)) update({ [id]: value });
+  if (id === 'group') update({ group: value, focus: '' });
   if (id === 'sort') {
     sort = value;
     pageSize = 100;
@@ -777,7 +913,7 @@ for (const event of ['pointerover', 'focusin'])
   });
 for (const event of ['pointerout', 'focusout'])
   root.addEventListener(event, (e) => {
-    if (!e.target.closest('.bar')) return;
+    if (!e.target.closest('.bar') || !$('#hover')) return;
     $('#hover').textContent =
       state.metric === 'actual'
         ? t('Šrafované · priebežný rok', 'Hatched · year to date')
