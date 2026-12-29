@@ -323,6 +323,58 @@ for (const lang of ['sk', 'en']) {
     })
   );
 
+  for (const width of [1280, 320]) {
+    test(lang + ' · tagged programme PDF, repeated print and cancelled preview at ' + width, () =>
+      changes(
+        lang,
+        async ({ page, button }) => {
+          const touch = width === 320;
+          const launcher = button('documents');
+          if (touch) await launcher.tap();
+          else await launcher.press('Enter');
+          const dialog = page.locator('dialog[open]');
+          const print = dialog.locator('[data-do="print"]');
+          await print.focus();
+          const restored = async () => {
+            assert.equal(await dialog.locator('[data-do="print"]:focus').count(), 1);
+            assert.equal(await page.locator('#report-paper').count(), 0);
+            assert.equal(await dialog.locator('.programme-table tbody tr').count(), 10);
+          };
+          // Reproduce preview cancellation without opening an OS picker.
+          await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+          await page.emulateMedia({ media: 'print' });
+          assert.equal(await page.getByRole('columnheader').count(), 6);
+          assert.equal(await page.getByRole('rowheader').count(), 10);
+          await page.emulateMedia({ media: null });
+          await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+          await restored();
+          for (let n = 0; n < 2; n++) {
+            const pdf = await page.pdf({
+              format: 'A4',
+              landscape: true,
+              preferCSSPageSize: true,
+              tagged: true,
+            });
+            const raw = pdf.toString('latin1');
+            assert.match(raw, /\/StructTreeRoot\b/);
+            assert.match(raw, /\/MarkInfo\b/);
+            assert.equal(raw.match(/\/Type\s*\/Page\b/g)?.length, 1);
+            assert.equal(raw.match(/\/S\s*\/Table\b/g)?.length, 1);
+            assert.equal(raw.match(/\/S\s*\/TH\b/g)?.length, 16);
+            assert.equal(raw.match(/\/S\s*\/TD\b/g)?.length, 50);
+            assert.equal(raw.match(/\/Subtype\s*\/Link\b/g)?.length, 10);
+            await restored();
+          }
+          if (touch) await dialog.locator('.dismiss').tap();
+          else await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
+          assert.equal(await page.locator('[data-do="documents"]:focus').count(), 1);
+        },
+        width
+      )
+    );
+  }
+
   test(lang + ' · touch navigation, financial scope, observed zero, partial and future', () =>
     changes(
       lang,

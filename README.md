@@ -93,6 +93,8 @@ node --test tests/browser.mjs
 
 The regression cases added on 13 December 2026 use expenditure by programme for 2025 versus 2009, plus recorded zero amounts for revenue subgroup 340 in 2015 versus 2014. They use the existing 12 December snapshot. On 18 December 2026, tests were added for same-year totals across scopes, differences by subgroup, zero denominators, amounts exceeding the plan, CSV, opening a shared selection and the one-page default expenditure comparison on A4 landscape.
 
+On 29 December 2026 a print check caught a table that looked correct but had no header structure in tagged PDF. The report now prints inside its open dialog. In Edge, the Slovak and English PDFs each retained six column headers, ten row headers, fifty data cells and ten links on one landscape A4 page. The tests repeat the export at 1280 and 320 CSS pixels and simulate cancelling a preview. They check that focus returns to Print and that Escape or the close button returns to the launcher. Touch was emulated. A physical printer and screen reader were outside this check.
+
 ### Checking the document
 
 The optional [document check](tests/report_check.py) needs Node.js and Python with `pypdf` (tested with 6.9.2). Choose a local copy or explicitly fetch the city PDF into memory. The check rejects a changed digest, a shifted page reference or an unexpected programme heading before comparing the numbers.

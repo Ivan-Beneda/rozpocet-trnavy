@@ -664,11 +664,25 @@ function reveal(selector, block = 'start') {
   node.scrollIntoView({ block, behavior: 'instant' });
 }
 
+let reportReturn;
 window.addEventListener('beforeprint', () => {
-  if ($('dialog[open] #programme-report') && !$('#report-paper'))
-    root.insertAdjacentHTML('afterbegin', book.paperReport(db, reportScope, reportMetric));
+  const dialog = $('dialog[open] #programme-report')?.closest('dialog');
+  if (!dialog || $('#report-paper')) return;
+  // Content outside a modal is inert and would lose the table structure in tagged PDFs.
+  reportReturn = { control: document.activeElement, top: dialog.scrollTop };
+  dialog.insertAdjacentHTML('afterbegin', book.paperReport(db, reportScope, reportMetric));
 });
-window.addEventListener('afterprint', () => $('#report-paper')?.remove());
+window.addEventListener('afterprint', () => {
+  const paper = $('#report-paper');
+  const dialog = paper?.closest('dialog[open]');
+  paper?.remove();
+  if (dialog && reportReturn) {
+    const { control, top } = reportReturn;
+    dialog.scrollTop = top;
+    if (dialog.contains(control)) control.focus({ preventScroll: true });
+  }
+  reportReturn = null;
+});
 
 function updateReport(id) {
   const panel = $('#programme-report');

@@ -998,11 +998,22 @@ dialog:has(#programme-report) > p {
   .paper-only {
     display: block;
   }
+  dialog:has(#report-paper) {
+    /* Keep the native modal, drop the panel and embedded viewport constraints for paper. */
+    all: unset !important;
+    display: block !important;
+    position: absolute !important;
+    inset: 0 0 auto !important;
+    zoom: 0.84 !important;
+  }
+  body:has(#report-paper) #app,
+  dialog:has(#report-paper)::backdrop,
   #report-paper ~ * {
     display: none !important;
   }
-  #report-paper h2 {
-    font-size: 19pt;
+  dialog #report-paper h2 {
+    font: bold 19pt/1.48 'Work Sans', Arial, sans-serif;
+    letter-spacing: normal;
     color: var(--ink);
   }
   #report-paper p {
